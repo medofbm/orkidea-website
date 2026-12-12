@@ -74,9 +74,13 @@ public sealed class OrderService(ApplicationDbContext context)
                 throw new ArgumentException("Invalid carrier shipping snapshot.",nameof(order));
             quote.AcceptedAtUtc=accepted;
         }
-        if (order.Notifications.Count != 0) throw new ArgumentException("Order notifications were removed (2026-11-25); orders must not carry any.", nameof(order));
+        if (order.Notifications.Count != 0) throw new ArgumentException("Callers must not add notifications; PlaceAsync adds the new-order email row itself.", nameof(order));
         var createdAt = DateTime.UtcNow;
         if (order.Creation is not null) order.Creation.RecordedAtUtc = createdAt;
+        // Website orders get one owner email (sent by NewOrderEmailService). Saved in the same transaction, so a
+        // failed order leaves no row and a saved order is never missed. Facebook orders are typed by the owner: no email.
+        if (order.Creation?.Source is null or OrderSources.Website)
+            order.Notifications.Add(new OrderNotification { CreatedAtUtc = createdAt, NextAttemptAtUtc = createdAt });
         context.Orders.Add(order);
         try
         {

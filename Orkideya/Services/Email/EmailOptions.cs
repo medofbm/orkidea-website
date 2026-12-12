@@ -6,6 +6,8 @@ public sealed class EmailOptions
     public SmtpOptions Smtp { get; set; } = new();
     public string FromEmail { get; set; } = "";
     public string FromName { get; set; } = "";
+    /// <summary>Where new website orders are announced (Email__NewOrderRecipient). Empty: no order emails.</summary>
+    public string NewOrderRecipient { get; set; } = "";
 }
 
 public sealed class SmtpOptions

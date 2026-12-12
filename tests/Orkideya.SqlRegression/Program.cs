@@ -134,11 +134,11 @@ try
     await using (var db = Open())
     {
         Check(await db.OrderItems.CountAsync(item => item.OrderId == firstId) == 2, "Order and all items persist together");
-        Check(await db.OrderNotifications.CountAsync(n => n.OrderId == firstId) == 0, "Order placement writes no notification outbox row (Twilio removed)");
+        Check(await db.OrderNotifications.CountAsync(n => n.OrderId == firstId && n.State == NotificationState.Pending) == 1, "Website order writes exactly one pending new-order email row");
         var placed = await new OrderService(db).PlaceAsync(Make(token));
         Check(!placed.IsNew && placed.Order.OrderId == firstId, "Retry returns the original order");
         Check(await db.Orders.CountAsync(order => order.CheckoutToken == token) == 1, "Retry does not duplicate the order");
-        Check(await db.OrderNotifications.CountAsync(n => n.OrderId == firstId) == 0, "Order replay still creates no notification row");
+        Check(await db.OrderNotifications.CountAsync(n => n.OrderId == firstId) == 1, "Order replay does not add a second email row");
         var conflicted = false;
         try { await new OrderService(db).PlaceAsync(Make(token, new string('B', 64))); }
         catch (CheckoutConflictException) { conflicted = true; }

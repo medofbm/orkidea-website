@@ -56,6 +56,8 @@ ORKIDEA_EMAIL_FROM=noreply@orkidea.ly
 ORKIDEA_PUBLIC_BASE_URL=https://vue-preview.orkidea.ly
 ORKIDEA_PUBLIC_WHATSAPP_NUMBER=<digits only, e.g. 2189XXXXXXXX>
 ```
+
+Production only: `ORKIDEA_NEW_ORDER_EMAIL=<owner inbox>` makes the site email that address once per new website order (number, items, total, customer phone). Empty means no order emails; the outbox row is marked `NeedsReview` with code `NoRecipient`. To change the address, edit this line in the production env file and restart `web`.
 Values go without quotes or `< >` around them (the username is the Brevo SMTP login `...@smtp-brevo.com`, the key starts with `xsmtpsib-`). Check without printing secrets (both must print 1):
 ```bash
 grep -c '^ORKIDEA_EMAIL_SMTP_USERNAME=.*@smtp-brevo\.com$' .preview.env

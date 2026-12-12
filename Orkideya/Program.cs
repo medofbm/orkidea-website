@@ -169,6 +169,9 @@ builder.Services.AddDefaultIdentity<IdentityUser>(options =>
 builder.Services.Configure<Orkideya.Services.Email.EmailOptions>(builder.Configuration.GetSection("Email"));
 builder.Services.Configure<Orkideya.Services.Email.AppOptions>(builder.Configuration.GetSection("App"));
 builder.Services.AddTransient<Microsoft.AspNetCore.Identity.UI.Services.IEmailSender, Orkideya.Services.Email.SmtpEmailSender>();
+builder.Services.AddTransient<Orkideya.Services.Email.SmtpEmailSender>();
+// Emails the owner each new website order (recipient: Email__NewOrderRecipient).
+builder.Services.AddHostedService<Orkideya.Services.Email.NewOrderEmailService>();
 builder.Services.Configure<DataProtectionTokenProviderOptions>(options => options.TokenLifespan = TimeSpan.FromHours(2));
 
 // Application Services
