@@ -65,7 +65,8 @@ checks['review views use shared rating script']=all('~/js/review-rating.js' in r
 checks['Twilio package is absent']='twilio' not in read('Orkideya.csproj').lower()
 checks['WhatsApp notification service and worker are absent']=not (r/'Services'/'WhatsAppNotificationService.cs').exists() and not (r/'Application'/'Notifications').exists()
 checks['Program does not register a notification transport']='Notification' not in read('Program.cs')
-checks['Order placement writes no notification row']='Notifications.Add' not in read('Application/Orders/OrderService.cs')
+_os=read('Application/Orders/OrderService.cs')
+checks['Only website orders write the new-order email row']='Notifications.Add' in _os and 'OrderSources.Website' in _os.split('Notifications.Add')[0][-300:]
 # Every Nuxt source folder must be allowed into the Docker build context, or the image silently lacks it.
 _fe=r.parent/'frontend'; _allow=(_fe/'.dockerignore').read_text(encoding='utf-8')
 _nuxt_dirs=[d for d in ['assets','components','composables','layouts','middleware','pages','plugins','server','types','utils','public','data'] if (_fe/d).is_dir()]

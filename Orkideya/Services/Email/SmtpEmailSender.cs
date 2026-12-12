@@ -12,11 +12,26 @@ public sealed partial class SmtpEmailSender(IOptions<EmailOptions> options, ILog
 {
     public async Task SendEmailAsync(string email, string subject, string htmlMessage)
     {
+        try
+        {
+            await SendOrThrowAsync(email, subject, htmlMessage);
+        }
+        catch (Exception ex)
+        {
+            // Messages can contain addresses, so only codes and types are logged.
+            logger.LogError("Email sending failed ({ErrorType}, SMTP status {SmtpStatus}, cause {Cause}).",
+                ex.GetType().Name, DescribeStatus(ex), DescribeCause(ex));
+        }
+    }
+
+    /// <summary>Same as SendEmailAsync but lets failures reach the caller, so an outbox can retry. Returns false if email is not configured.</summary>
+    public async Task<bool> SendOrThrowAsync(string email, string subject, string htmlMessage)
+    {
         var settings = options.Value;
         if (string.IsNullOrWhiteSpace(settings.Smtp.Host) || string.IsNullOrWhiteSpace(settings.FromEmail))
         {
             logger.LogWarning("Email is not configured (Email:Smtp:Host / Email:FromEmail empty); message not sent.");
-            return;
+            return false;
         }
 
         using var message = new MailMessage
@@ -38,16 +53,8 @@ public sealed partial class SmtpEmailSender(IOptions<EmailOptions> options, ILog
             DeliveryMethod = SmtpDeliveryMethod.Network,
             Credentials = new NetworkCredential(settings.Smtp.Username, settings.Smtp.Password)
         };
-        try
-        {
-            await client.SendMailAsync(message);
-        }
-        catch (Exception ex)
-        {
-            // Messages can contain addresses, so only codes and types are logged.
-            logger.LogError("Email sending failed ({ErrorType}, SMTP status {SmtpStatus}, cause {Cause}).",
-                ex.GetType().Name, DescribeStatus(ex), DescribeCause(ex));
-        }
+        await client.SendMailAsync(message);
+        return true;
     }
 
     /// <summary>SMTP reply code, e.g. MustIssueStartTlsFirst or 535 auth failure (GeneralFailure covers network errors).</summary>

@@ -70,6 +70,7 @@ services:
       Email__Smtp__Password: ${ORKIDEA_EMAIL_SMTP_PASSWORD:-}
       Email__FromEmail: ${ORKIDEA_EMAIL_FROM:-noreply@orkidea.ly}
       Email__FromName: "أوركيديا"
+      Email__NewOrderRecipient: ${ORKIDEA_NEW_ORDER_EMAIL:-}
       App__PublicBaseUrl: ${ORKIDEA_PROD_PUBLIC_BASE_URL:-https://orkidea.ly}
       Admin__SuperAdminEmail: ${ORKIDEA_PROD_ADMIN_EMAIL:-}
       ReverseProxy__KnownProxies__0: ${ORKIDEA_PROD_PROXY_IP:?Set the frontend address}
