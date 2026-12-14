@@ -23,6 +23,11 @@ const whatsappDigits = String(useRuntimeConfig().public.whatsappNumber ?? '').re
 const whatsappLink = computed(() => whatsappDigits && receipt.value
   ? 'https://wa.me/' + whatsappDigits + '?text=' + encodeURIComponent('السلام عليكم، عندي سؤال على طلب رقم ' + receipt.value.orderId)
   : '')
+// Transfer orders: the customer sends the payment receipt on the same WhatsApp, with the order number and total filled in.
+const transferLink = computed(() => whatsappDigits && receipt.value?.transfer
+  ? 'https://wa.me/' + whatsappDigits + '?text=' + encodeURIComponent('السلام عليكم، هذا إيصال ' + receipt.value.transfer.label +
+    ' لطلب رقم ' + receipt.value.orderId + ' بقيمة ' + formatPrice(receipt.value.total) + ' د.ل')
+  : '')
 const copied = ref(false)
 async function copyOrderId() {
   if (!receipt.value) return
@@ -58,7 +63,7 @@ useSeoMeta({ title: 'إيصال الطلب', robots: 'noindex, nofollow, noarchi
         </div>
         <h1 id="receipt-heading" class="mt-5 text-3xl font-bold text-ink sm:text-4xl">إيصال الطلب</h1>
         <p role="status" class="mt-1 font-semibold text-brand-deep">تم استلام طلبك</p>
-        <span class="badge mt-3"><AppIcon name="cash" :size="14" /> الدفع عند الاستلام</span>
+        <span class="badge mt-3"><AppIcon name="cash" :size="14" /> {{ receipt.transfer ? 'بانتظار التحويل' : 'الدفع عند الاستلام' }}</span>
       </div>
       <div class="card-glass animate-fade-in-up p-4 sm:p-6">
         <div class="grid gap-4 sm:grid-cols-2">
@@ -86,6 +91,15 @@ useSeoMeta({ title: 'إيصال الطلب', robots: 'noindex, nofollow, noarchi
             </dl>
           </section>
         </div>
+        <section v-if="receipt.transfer" aria-labelledby="receipt-transfer" class="mt-4 min-w-0 rounded-2xl border-2 border-brand-deep bg-cream p-4 text-ink">
+          <h2 id="receipt-transfer" class="mb-2 text-lg font-bold">خطوة أخيرة: حوّلي المبلغ</h2>
+          <p class="text-sm">حوّلي <b><bdi>{{ formatPrice(receipt.total) }}</bdi> د.ل</b> عن طريق {{ receipt.transfer.label }} على البيانات هذي:</p>
+          <p class="mt-2 whitespace-pre-line rounded-xl bg-white p-3 font-semibold wrap-anywhere" dir="auto">{{ receipt.transfer.details }}</p>
+          <p class="mt-2 text-sm">بعدها ابعتي صورة الإيصال على الواتساب. نبدو نجهزو طلبك أول ما نتأكدو من وصول التحويل.</p>
+          <a v-if="transferLink" :href="transferLink" target="_blank" rel="noopener noreferrer" class="storefront-action btn-primary mt-3 inline-flex gap-2">
+            <AppIcon name="whatsapp" :size="18" /> ابعتي الإيصال على الواتساب
+          </a>
+        </section>
         <section v-if="receipt.lines?.length" aria-labelledby="receipt-lines" class="mt-4 min-w-0 rounded-2xl bg-white p-4 text-ink">
           <h2 id="receipt-lines" class="mb-3 text-lg font-bold">منتجات طلبك</h2>
           <ul class="divide-y divide-lavender-deep">

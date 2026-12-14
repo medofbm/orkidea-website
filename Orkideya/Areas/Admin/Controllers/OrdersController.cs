@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Orkideya.Application.Orders;
 using Microsoft.AspNetCore.Authorization;
@@ -127,6 +127,29 @@ namespace Orkideya.Areas.Admin.Controllers
                 ? Task.FromResult<IActionResult>(BadRequest(new { success = false, message = "بيانات التحديث غير صالحة." }))
                 : ChangeStatus(id, input.Status, input.ExpectedRevision, input.Reason);
 
+        /// <summary>Admin confirms a transfer arrived (after checking the receipt the customer sent). Safe to repeat.</summary>
+        [HttpPost("/api/v1/admin/orders/{id:int}/payment")]
+        [ValidateAntiForgeryToken]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+        public async Task<IActionResult> ApiPaymentReceived(int id)
+        {
+            var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrWhiteSpace(actor)) return Forbid();
+            var order = await _context.Orders.AsNoTracking().Where(o => o.OrderId == id)
+                .Select(o => new { o.PaymentMethod, o.PaymentReceivedAtUtc, o.Status }).SingleOrDefaultAsync(HttpContext.RequestAborted);
+            if (order is null) return NotFound(new { success = false, message = "الطلب غير موجود" });
+            if (!PaymentMethods.IsTransfer(order.PaymentMethod) || order.Status == "Cancelled")
+                return BadRequest(new { success = false, message = "هذا الطلب ليس تحويلًا بانتظار الدفع." });
+            if (order.PaymentReceivedAtUtc is null)
+            {
+                // Only the first confirmation is stored; a second click changes nothing.
+                await _context.Orders.Where(o => o.OrderId == id && o.PaymentReceivedAtUtc == null)
+                    .ExecuteUpdateAsync(set => set.SetProperty(o => o.PaymentReceivedAtUtc, DateTime.UtcNow), HttpContext.RequestAborted);
+                _logger.LogInformation("Transfer payment for order {OrderId} confirmed by {ActorUserId}", id, actor);
+            }
+            return Json(new { success = true, message = $"تم تسجيل استلام التحويل للطلب #{id}" });
+        }
+
         private async Task<IActionResult> ChangeStatus(int id, string? status, int? expectedRevision, string? reason)
         {
             var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -144,6 +167,7 @@ namespace Orkideya.Areas.Admin.Controllers
                     StatusChangeResult.RequiresDeliveryOperation => BadRequest(new { success = false, message = "سجّل جهة التوصيل وتابع الشحنة أو الراجع من تفاصيل الطلب مع حفظ السجل." }),
                     StatusChangeResult.RequiresFilling => BadRequest(new { success = false, message = "سجّل التعبئة وصرف الكمية من تفاصيل الطلب قبل الشحن أو الإكمال." }),
                     StatusChangeResult.RequiresCancellationReason => BadRequest(new { success = false, message = "افتح تفاصيل الطلب لإلغائه مع السبب وتحرير الحجز." }),
+                    StatusChangeResult.RequiresPayment => BadRequest(new { success = false, message = "سجّل استلام التحويل أولًا قبل تجهيز الطلب." }),
                     StatusChangeResult.ClosedStockOrder => BadRequest(new { success = false, message = "هذا الطلب ملغي؛ لا تعاد فتح حركات مخزونه." }),
                     _ => BadRequest(new { success = false, message = "بيانات التحديث غير صالحة. حدّث الصفحة وأعد المحاولة." })
                 };

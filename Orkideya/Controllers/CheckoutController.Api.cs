@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -6,6 +6,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Orkideya.Application.Orders;
 using Orkideya.Application.Shipping;
 using Orkideya.Models;
 
@@ -80,6 +81,8 @@ public partial class CheckoutController
             productsTotal = Money(receipt.ProductsTotal), shippingFee = Money(receipt.ShippingCost),
             originalShippingFee = receipt.OriginalShippingCost is { } original ? Money(original) : null,
             total = Money(receipt.TotalAmount),
+            // Account details for a transfer order, so the customer can pay and send the receipt on WhatsApp.
+            transfer = PaymentMethods.ForLabel(_payments, receipt.PaymentMethod) is { } transfer ? new { transfer.Label, transfer.Details } : null,
             lines = receipt.Lines.Select(line => new
             {
                 productName = line.ProductName, size = line.Size, quantity = line.Quantity,
@@ -164,6 +167,8 @@ public partial class CheckoutController
             originalShippingFee = current?.OriginalFee is { } originalFee ? Money(originalFee) : null,
             total = current is not null ? Money(model.CartTotal + current.Fee) : null,
             cartRevision = CartRevision(model.CartItems),
+            // Transfer choices the owner configured; cash on delivery is always offered.
+            transferMethods = PaymentMethods.Transfers(_payments).Select(t => new { key = t.Key, label = t.Label }),
             promotion = promotion is null ? null : new
             {
                 title = promotion.Title, scope = promotion.Scope,

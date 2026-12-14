@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Identity;
+﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Orkideya.Data;
@@ -168,6 +168,8 @@ builder.Services.AddDefaultIdentity<IdentityUser>(options =>
 // Password reset email: SMTP sender replaces the default no-op IEmailSender; reset links live 2 hours.
 builder.Services.Configure<Orkideya.Services.Email.EmailOptions>(builder.Configuration.GetSection("Email"));
 builder.Services.Configure<Orkideya.Services.Email.AppOptions>(builder.Configuration.GetSection("App"));
+// Transfer account details (Payment__LyPay, Payment__OnePay, Payment__Bank); an empty value hides that method at checkout.
+builder.Services.Configure<Orkideya.Application.Orders.PaymentOptions>(builder.Configuration.GetSection("Payment"));
 builder.Services.AddTransient<Microsoft.AspNetCore.Identity.UI.Services.IEmailSender, Orkideya.Services.Email.SmtpEmailSender>();
 builder.Services.AddTransient<Orkideya.Services.Email.SmtpEmailSender>();
 // Emails the owner each new website order (recipient: Email__NewOrderRecipient).

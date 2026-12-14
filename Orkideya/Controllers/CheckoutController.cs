@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Orkideya.Application.Cart;
 using Orkideya.Application.Inventory;
@@ -21,9 +21,11 @@ public partial class CheckoutController : Controller
     private readonly OrderService _orders;
     private readonly SabilCheckoutQuotes? _quotes;
     private readonly DeliveryPromotionService _promotions;
+    private readonly PaymentOptions? _payments;
     public CheckoutController(ApplicationDbContext context, OrderService orders, SabilCheckoutQuotes? quotes = null,
-        DeliveryPromotionService? promotions = null)
+        DeliveryPromotionService? promotions = null, Microsoft.Extensions.Options.IOptions<PaymentOptions>? payments = null)
     {
+        _payments = payments?.Value;
         _context = context;
         _orders = orders;
         _quotes = quotes;
@@ -92,6 +94,8 @@ public partial class CheckoutController : Controller
         else if (string.IsNullOrWhiteSpace(input.ShippingAddress) &&
             !(ModelState.TryGetValue("Input.ShippingAddress", out var addressState) && addressState.Errors.Count > 0))
             ModelState.AddModelError("Input.ShippingAddress", "الرجاء إدخال عنوان الشحن");
+        var paymentLabel = PaymentMethods.Label(_payments, input.PaymentMethod);
+        if (paymentLabel is null) ModelState.AddModelError("Input.PaymentMethod", "طريقة الدفع هذه غير متاحة حاليًا. اختاري طريقة أخرى.");
         var requestHash = ModelState.IsValid ? OrderService.RequestHash(input) : null;
         if (requestHash != null)
         {
@@ -174,7 +178,7 @@ public partial class CheckoutController : Controller
             OriginalShippingCost = charged.OriginalFee,
             TotalAmount = subtotal + charged.Fee,
             OrderDate = DateTime.UtcNow,
-            PaymentMethod = "الدفع عند الاستلام",
+            PaymentMethod = paymentLabel,
             // Only a signed-in customer's own orders are linked to the account; guest orders stay null.
             CustomerUserId = User.Identity?.IsAuthenticated == true ? User.FindFirstValue(ClaimTypes.NameIdentifier) : null,
             Status = "Pending",

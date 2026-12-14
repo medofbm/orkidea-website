@@ -8,6 +8,8 @@ export interface AdminOrderSummary {
   total: string
   shippingFee: string
   originalShippingFee?: string | null
+  /** Transfer order whose money the admin has not confirmed yet. */
+  awaitingTransfer?: boolean
 }
 
 export interface AdminDashboard {
@@ -135,6 +137,8 @@ export interface AdminOrderDetails {
   shippingAddress: string
   carrierChoice?: { area: string; serviceKind: 'women' | 'men' | null; isPickup: boolean } | null
   paymentMethod: string | null
+  isTransfer?: boolean
+  paymentReceivedAtUtc?: string | null
   productsTotal: string
   items: { id: number; productId: number; quantity: number; variantSize: string | null;
     productName: string | null; unitPrice: string }[]

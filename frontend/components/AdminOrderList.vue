@@ -17,6 +17,7 @@ defineProps<{ orders: AdminOrderSummary[], returnQuery?: { status?: string, sour
         </div>
         <div class="flex flex-wrap items-center gap-3 sm:justify-end">
           <span class="badge" :class="adminOrderStatusClass(order.status)">{{ adminOrderStatus(order.status) }}</span>
+          <span v-if="order.awaitingTransfer" class="badge bg-danger/10 text-danger">بانتظار التحويل</span>
           <span class="font-semibold">{{ order.total }} د.ل</span>
         </div>
       </NuxtLink>

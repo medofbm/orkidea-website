@@ -28,6 +28,8 @@ export interface CheckoutState {
   cartRevision: string
   shippingRates: { id: number; city: string; price: string; originalPrice?: string | null; total: string; region?: string | null; area?: string | null }[]
   destinations: CheckoutDestination[] | null
+  /** Transfer methods the owner configured; cash on delivery is always available. */
+  transferMethods?: { key: string; label: string }[]
   errors: string[]
 }
 
@@ -48,6 +50,8 @@ export interface CheckoutReceipt {
   total: string
   statusLabel: string
   paymentMethod: string
+  /** Account details when the order is paid by transfer. */
+  transfer?: { label: string; details: string } | null
   /** Guest receipt whose order is not linked to an account yet. */
   canCreateAccount?: boolean
   // Optional so an older API without product lines still renders.

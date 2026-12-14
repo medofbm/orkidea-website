@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore.Infrastructure;
+﻿using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -42,6 +42,16 @@ internal static class OrderStatusScenario
                 "Invalid status, missing revision and missing actor are rejected");
             check(await service.ChangeAsync(int.MaxValue, "Shipped", 0, "synthetic-admin") == StatusChangeResult.Missing,
                 "Missing order is not mutated");
+
+            var transfer = new Order { CustomerName = "Synthetic transfer", WhatsAppNumber = "0000000000", City = "Synthetic",
+                ShippingAddress = "Test", TotalAmount = 3, ShippingCost = 1, PaymentMethod = "تحويل LYPay",
+                OrderDate = clock.GetUtcNow().UtcDateTime };
+            db.Orders.Add(transfer); await db.SaveChangesAsync();
+            check(await service.ChangeAsync(transfer.OrderId, "Processing", 0, "synthetic-admin") == StatusChangeResult.RequiresPayment &&
+                transfer.Status == "Pending", "Unpaid transfer order cannot move to processing");
+            transfer.PaymentReceivedAtUtc = clock.GetUtcNow().UtcDateTime; await db.SaveChangesAsync();
+            check(await service.ChangeAsync(transfer.OrderId, "Processing", 0, "synthetic-admin") == StatusChangeResult.Changed,
+                "Confirmed transfer order moves to processing");
         }
         // Force an audit insert failure and prove the order update rolls back with it.
         await using (var db = open()) await db.Database.ExecuteSqlRawAsync(
