@@ -1,4 +1,4 @@
-using Orkideya.Application.Inventory;
+﻿using Orkideya.Application.Inventory;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Orkideya.Data;
@@ -6,7 +6,7 @@ using Orkideya.Models;
 
 namespace Orkideya.Application.Orders;
 
-public enum StatusChangeResult { Changed, Unchanged, Missing, Invalid, Conflict, RequiresFilling, RequiresCancellationReason, ClosedStockOrder, RequiresDeliveryOperation }
+public enum StatusChangeResult { Changed, Unchanged, Missing, Invalid, Conflict, RequiresFilling, RequiresCancellationReason, ClosedStockOrder, RequiresDeliveryOperation, RequiresPayment }
 
 public sealed class OrderStatusService(ApplicationDbContext context, TimeProvider clock)
 {
@@ -27,6 +27,10 @@ public sealed class OrderStatusService(ApplicationDbContext context, TimeProvide
         // Unknown historical states require reconciliation, not a fabricated history entry.
         if (!Statuses.Contains(order.Status) || order.StatusRevision == int.MaxValue)
             return StatusChangeResult.Invalid;
+
+        // A transfer order moves forward only after the admin confirmed the money arrived; cancelling stays allowed.
+        if (canonical is not ("Pending" or "Cancelled") && PaymentMethods.IsTransfer(order.PaymentMethod) && order.PaymentReceivedAtUtc is null)
+            return StatusChangeResult.RequiresPayment;
 
         if (await context.OrderDeliveries.AnyAsync(d => d.OrderId == id, cancellationToken))
             return StatusChangeResult.RequiresDeliveryOperation;

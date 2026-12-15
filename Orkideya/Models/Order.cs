@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations.Schema;
+﻿using System.ComponentModel.DataAnnotations.Schema;
 using System.ComponentModel.DataAnnotations;
 
 namespace Orkideya.Models
@@ -32,6 +32,8 @@ namespace Orkideya.Models
         [MaxLength(450)]
         public string? CustomerUserId { get; set; }
         public string? PaymentMethod { get; set; }
+        /// <summary>When the admin confirmed a transfer payment arrived. Null for cash on delivery and unpaid transfers.</summary>
+        public DateTime? PaymentReceivedAtUtc { get; set; }
         public DateTime OrderDate { get; set; }
         
         // Order Status: Pending, Processing, Shipped, Delivered, Cancelled

@@ -8,7 +8,7 @@ const loading = ref(true)
 const busy = ref(false)
 const errors = ref<string[]>([])
 const fields = reactive({ firstName: '', lastName: '', whatsAppNumber: '', shippingAddress: '',
-  shippingRateId: 0, carrierDestination: '' })
+  shippingRateId: 0, carrierDestination: '', paymentMethod: 'cod' })
 const serviceLabels = { women: 'توصيل نسائي', men: 'توصيل رجالي', office: 'استلام من المكتب' }
 const service = ref<keyof typeof serviceLabels | ''>('')
 const city = ref('')
@@ -227,6 +227,17 @@ useSeoMeta({ title: 'إتمام الطلب', robots: 'noindex, nofollow' })
             <textarea v-model="fields.shippingAddress" required maxlength="200" autocomplete="street-address" rows="3" class="mt-1 block w-full field" />
           </label>
         </fieldset>
+        <fieldset v-if="state.transferMethods?.length && (!state.destinations || shippingFee != null)" :disabled="busy" class="mt-6 min-w-0 border-t border-lavender-deep pt-4">
+          <legend class="pe-2 font-semibold text-ink">طريقة الدفع</legend>
+          <div class="mt-2 grid gap-2 min-[360px]:grid-cols-2">
+            <label v-for="method in [{ key: 'cod', label: 'الدفع عند الاستلام' }, ...state.transferMethods]" :key="method.key"
+              class="flex min-h-11 items-center gap-2 rounded-2xl border border-lavender-deep bg-white px-3 py-2 has-checked:border-brand-deep has-checked:bg-cream has-checked:font-semibold has-checked:ring-1 has-checked:ring-brand-deep has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-deep">
+              <input v-model="fields.paymentMethod" name="paymentMethod" type="radio" :value="method.key">
+              {{ method.label }}
+            </label>
+          </div>
+          <p v-if="fields.paymentMethod !== 'cod'" class="mt-2 text-sm text-brand-deep">بعد التأكيد تظهرلك بيانات الحساب. حوّلي المبلغ وابعتي صورة الإيصال على الواتساب، ونجهزو طلبك بعد ما يوصل التحويل.</p>
+        </fieldset>
       </section>
       <section aria-labelledby="order-summary" class="min-w-0 card-glass p-4 text-ink sm:p-6 lg:sticky lg:top-24">
         <h2 id="order-summary" class="mb-4 text-lg font-bold"><span aria-hidden="true" class="me-2 inline-grid size-7 place-items-center rounded-full bg-gradient-brand text-sm text-white">3</span>ملخص الطلب</h2>
@@ -258,10 +269,10 @@ useSeoMeta({ title: 'إتمام الطلب', robots: 'noindex, nofollow' })
           </div>
         </dl>
         <button type="submit" :disabled="busy || shippingFee == null" class="storefront-action btn-primary mt-5 w-full">
-          تأكيد الطلب والدفع عند الاستلام
+          {{ fields.paymentMethod === 'cod' ? 'تأكيد الطلب والدفع عند الاستلام' : 'تأكيد الطلب والدفع بالتحويل' }}
         </button>
         <p v-if="shippingFee == null && !busy" class="mt-2 text-center text-sm text-brand-deep">اختاري مدينة التوصيل باش يظهر الإجمالي ويتفعّل التأكيد.</p>
-        <p class="mt-3 flex items-center justify-center gap-1.5 text-xs text-ink-soft"><AppIcon name="cash" :size="14" /> الدفع عند الاستلام، بدون دفع مسبق</p>
+        <p v-if="fields.paymentMethod === 'cod'" class="mt-3 flex items-center justify-center gap-1.5 text-xs text-ink-soft"><AppIcon name="cash" :size="14" /> الدفع عند الاستلام، بدون دفع مسبق</p>
         <p role="status" :class="{ 'mt-2': busy }" class="text-sm">{{ busy ? 'جاري المعالجة…' : '' }}</p>
       </section>
     </form>

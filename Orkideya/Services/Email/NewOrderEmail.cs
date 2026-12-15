@@ -43,6 +43,7 @@ public static class NewOrderEmail
 {rows}
 </table>
 <p style="margin:12px 0 4px;"><b>التوصيل:</b> {delivery}</p>
+<p style="margin:0 0 4px;"><b>الدفع:</b> {E(order.PaymentMethod ?? "الدفع عند الاستلام")}</p>
 <p style="margin:0;font-size:18px;"><b>الإجمالي:</b> {Money(order.TotalAmount)}</p>
 {button}
 </div></div></body></html>

@@ -1,4 +1,4 @@
-using Microsoft.Data.SqlClient;
+﻿using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Orkideya.Data;
 using Orkideya.Models;
@@ -20,7 +20,8 @@ public sealed class OrderService(ApplicationDbContext context)
         {
             input.FirstName.Trim(), input.LastName.Trim(), input.WhatsAppNumber.Trim(),
             input.ShippingAddress.Trim(), input.CarrierDestination is { Length: > 0 } destination ? "Sabil:" + destination : input.ShippingRateId.ToString(CultureInfo.InvariantCulture)
-        }))));
+        // Cash keeps the original hash shape, so a cash retry across this release still matches its order.
+        }.Concat(input.PaymentMethod is { Length: > 0 } method && method != PaymentMethods.Cash ? new[] { method } : Array.Empty<string>()).ToArray()))));
 
     public async Task<Order?> FindAsync(Guid token, string requestHash, CancellationToken cancellationToken = default)
     {

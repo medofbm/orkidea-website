@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 namespace Orkideya.Models;
 
 public sealed class CheckoutInput : IValidatableObject
@@ -25,6 +25,9 @@ public sealed class CheckoutInput : IValidatableObject
     [StringLength(16384)] public string? QuoteToken { get; set; }
 
     public int ShippingRateId { get; set; }
+
+    /// <summary>"cod" (default) or a transfer key the server offers; checked against PaymentOptions on placement.</summary>
+    [StringLength(16)] public string? PaymentMethod { get; set; }
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {

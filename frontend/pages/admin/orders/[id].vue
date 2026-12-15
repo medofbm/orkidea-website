@@ -74,7 +74,7 @@ async function updateStatus() {
   })
 }
 
-async function updateOrder(action: 'status' | 'stock' | 'delivery', input: Record<string, string | boolean | null>) {
+async function updateOrder(action: 'status' | 'stock' | 'delivery' | 'payment', input: Record<string, string | boolean | null>) {
   const order = data.value
   if (!order || saving.value || needsRefresh.value) return
 
@@ -136,6 +136,14 @@ async function updateOrder(action: 'status' | 'stock' | 'delivery', input: Recor
           </dd>
         </div>
         <div><dt class="font-semibold">المصدر</dt><dd>{{ data.order.source }}</dd></div>
+        <div><dt class="font-semibold">الدفع</dt><dd>{{ data.paymentMethod ?? 'الدفع عند الاستلام' }}</dd>
+          <dd v-if="data.isTransfer && data.paymentReceivedAtUtc" class="mt-1 text-sm font-semibold text-success">تم استلام التحويل</dd>
+          <dd v-else-if="data.order.awaitingTransfer" class="mt-2">
+            <p class="text-sm font-semibold text-danger">بانتظار التحويل: لا تجهّز الطلب قبل ما يوصل المبلغ.</p>
+            <button type="button" :disabled="saving || needsRefresh" class="btn-primary mt-2 min-h-11 px-3 text-sm"
+              @click="updateOrder('payment', {})">تم استلام التحويل</button>
+          </dd>
+        </div>
         <div class="sm:col-span-2"><dt class="font-semibold">وجهة التسليم</dt>
           <dd class="whitespace-pre-line">{{ data.order.city }} — {{ data.shippingAddress }}</dd>
           <dd v-if="data.carrierChoice" class="mt-1 text-sm">

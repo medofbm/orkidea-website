@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -176,6 +176,8 @@ public sealed class AdminReadController(ApplicationDbContext context, TimeProvid
         return Ok(new
         {
             order = Summary(order), order.WhatsAppNumber, order.ShippingAddress, order.PaymentMethod, snapshot.carrierChoice,
+            isTransfer = PaymentMethods.IsTransfer(order.PaymentMethod),
+            paymentReceivedAtUtc = order.PaymentReceivedAtUtc is { } paid ? DateTime.SpecifyKind(paid, DateTimeKind.Utc) : (DateTime?)null,
             order.StatusRevision, order.StockState, hasDelivery = delivery is not null, delivery,
             deliveryHistory = deliveryHistory.Select(entry => new
             {
@@ -203,7 +205,8 @@ public sealed class AdminReadController(ApplicationDbContext context, TimeProvid
         OrderDate = DateTime.SpecifyKind(order.OrderDate, DateTimeKind.Utc), order.Status,
         source = OrderSources.Label(order.Creation?.Source),
         total = Money(order.TotalAmount), shippingFee = Money(order.ShippingCost),
-        originalShippingFee = order.OriginalShippingCost is { } original ? Money(original) : null
+        originalShippingFee = order.OriginalShippingCost is { } original ? Money(original) : null,
+        awaitingTransfer = PaymentMethods.IsTransfer(order.PaymentMethod) && order.PaymentReceivedAtUtc == null && order.Status != "Cancelled"
     };
 
     private static string Money(decimal value) => value.ToString("0.00", CultureInfo.InvariantCulture);
