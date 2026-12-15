@@ -239,7 +239,7 @@ test('mobile browser uses Vue and ASP.NET through one HTTPS origin', { timeout: 
       assert.equal(detailResponse.status(), 200)
       const detail = await detailResponse.json()
       assert.equal(detail.order.total, guestReceipt.total)
-      await page.goto(origin + '/admin/orders')
+      await page.goto(origin + '/admin/orders', { waitUntil: 'networkidle' }) // typing before Vue hydrates loses the search text
       await page.getByRole('searchbox', { name: 'البحث' }).fill('#' + guestReceipt.orderId)
       await page.getByRole('button', { name: 'بحث', exact: true }).click()
       const exportLink = page.getByRole('link', { name: 'تصدير نتائج البحث إلى Excel' })
