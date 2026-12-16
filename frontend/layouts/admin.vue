@@ -42,7 +42,8 @@ const groups: { title: string, links: NavLink[] }[] = [
     title: 'الإعدادات',
     links: [
       { to: '/admin/shipping-rates', label: 'أسعار التوصيل', icon: 'cash' },
-      { to: '/admin/promotions', label: 'العروض', icon: 'gift' }
+      { to: '/admin/promotions', label: 'العروض', icon: 'gift' },
+      { to: '/admin/payment-methods', label: 'طرق الدفع', icon: 'cash' }
     ]
   }
 ]

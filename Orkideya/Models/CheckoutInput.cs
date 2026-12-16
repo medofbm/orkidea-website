@@ -26,7 +26,7 @@ public sealed class CheckoutInput : IValidatableObject
 
     public int ShippingRateId { get; set; }
 
-    /// <summary>"cod" (default) or a transfer key the server offers; checked against PaymentOptions on placement.</summary>
+    /// <summary>"cod" (default) or a transfer key the server offers; checked against the admin's payment accounts on placement.</summary>
     [StringLength(16)] public string? PaymentMethod { get; set; }
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)

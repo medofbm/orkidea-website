@@ -51,7 +51,7 @@ export interface CheckoutReceipt {
   statusLabel: string
   paymentMethod: string
   /** Account details when the order is paid by transfer. */
-  transfer?: { label: string; details: string } | null
+  transfer?: { label: string; holder: string; account: string; note: string | null } | null
   /** Guest receipt whose order is not linked to an account yet. */
   canCreateAccount?: boolean
   // Optional so an older API without product lines still renders.

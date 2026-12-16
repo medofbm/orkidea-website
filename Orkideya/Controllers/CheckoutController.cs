@@ -21,11 +21,9 @@ public partial class CheckoutController : Controller
     private readonly OrderService _orders;
     private readonly SabilCheckoutQuotes? _quotes;
     private readonly DeliveryPromotionService _promotions;
-    private readonly PaymentOptions? _payments;
     public CheckoutController(ApplicationDbContext context, OrderService orders, SabilCheckoutQuotes? quotes = null,
-        DeliveryPromotionService? promotions = null, Microsoft.Extensions.Options.IOptions<PaymentOptions>? payments = null)
+        DeliveryPromotionService? promotions = null)
     {
-        _payments = payments?.Value;
         _context = context;
         _orders = orders;
         _quotes = quotes;
@@ -94,7 +92,7 @@ public partial class CheckoutController : Controller
         else if (string.IsNullOrWhiteSpace(input.ShippingAddress) &&
             !(ModelState.TryGetValue("Input.ShippingAddress", out var addressState) && addressState.Errors.Count > 0))
             ModelState.AddModelError("Input.ShippingAddress", "الرجاء إدخال عنوان الشحن");
-        var paymentLabel = PaymentMethods.Label(_payments, input.PaymentMethod);
+        var paymentLabel = PaymentMethods.Label(await PaymentAccounts(), input.PaymentMethod);
         if (paymentLabel is null) ModelState.AddModelError("Input.PaymentMethod", "طريقة الدفع هذه غير متاحة حاليًا. اختاري طريقة أخرى.");
         var requestHash = ModelState.IsValid ? OrderService.RequestHash(input) : null;
         if (requestHash != null)
@@ -249,12 +247,15 @@ public partial class CheckoutController : Controller
         HttpContext.Session.SetString("CompletedCheckoutToken", key);
     }
 
+    private Task<List<PaymentAccount>> PaymentAccounts() => _context.PaymentAccounts.AsNoTracking().ToListAsync(HttpContext.RequestAborted);
+
     private async Task<CheckoutViewModel> BuildViewModel(List<CartItem> cart, CheckoutInput input) => new()
     {
         CartItems = cart,
         Input = input,
         CartTotal = cart.Sum(item => item.SubTotal),
         Promotion = await _promotions.GetActiveAsync(DateTime.UtcNow, HttpContext.RequestAborted),
+        Transfers = PaymentMethods.Transfers(await PaymentAccounts()),
         QuotedFee = ReadCurrentQuote(input, cart)?.ShippingFee,
         HomeDestinations = _quotes?.CheckoutEnabled == true ? _quotes.HomeDestinations : null,
         ShippingRates = _quotes?.CheckoutEnabled == true ? [] : await _context.ShippingRates.AsNoTracking()

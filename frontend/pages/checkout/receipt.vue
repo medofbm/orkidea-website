@@ -39,6 +39,17 @@ async function copyOrderId() {
     copied.value = false
   }
 }
+const accountCopied = ref(false)
+async function copyAccount() {
+  if (!receipt.value?.transfer) return
+  try {
+    await navigator.clipboard.writeText(receipt.value.transfer.account)
+    accountCopied.value = true
+    setTimeout(() => { accountCopied.value = false }, 2000)
+  } catch {
+    accountCopied.value = false
+  }
+}
 const nextSteps = [
   { icon: 'shield', title: 'احتفظي برقم الطلب', text: 'تحتاجيه لو بغيتي تسألي على طلبك أو تعدّليه.' },
   { icon: 'truck', title: 'نجهزوا طلبك ونوصلوه', text: 'حسب الوجهة وطريقة التوصيل اللي اخترتيها.' },
@@ -94,7 +105,18 @@ useSeoMeta({ title: 'إيصال الطلب', robots: 'noindex, nofollow, noarchi
         <section v-if="receipt.transfer" aria-labelledby="receipt-transfer" class="mt-4 min-w-0 rounded-2xl border-2 border-brand-deep bg-cream p-4 text-ink">
           <h2 id="receipt-transfer" class="mb-2 text-lg font-bold">خطوة أخيرة: حوّلي المبلغ</h2>
           <p class="text-sm">حوّلي <b><bdi>{{ formatPrice(receipt.total) }}</bdi> د.ل</b> عن طريق {{ receipt.transfer.label }} على البيانات هذي:</p>
-          <p class="mt-2 whitespace-pre-line rounded-xl bg-white p-3 font-semibold wrap-anywhere" dir="auto">{{ receipt.transfer.details }}</p>
+          <dl class="mt-2 grid gap-2 rounded-xl bg-white p-3">
+            <div><dt class="text-xs text-ink-soft">اسم صاحب الحساب</dt><dd class="font-semibold wrap-anywhere" dir="auto">{{ receipt.transfer.holder }}</dd></div>
+            <div><dt class="text-xs text-ink-soft">رقم الحساب</dt>
+              <dd class="flex flex-wrap items-center justify-between gap-2">
+                <bdi class="font-mono text-lg font-bold tracking-wide wrap-anywhere" dir="ltr">{{ receipt.transfer.account }}</bdi>
+                <button type="button" class="btn-ghost min-h-11 gap-1.5 text-sm" @click="copyAccount">
+                  <AppIcon v-if="accountCopied" name="check" :size="16" />{{ accountCopied ? 'تم النسخ' : 'نسخ الرقم' }}
+                </button>
+              </dd>
+            </div>
+            <p v-if="receipt.transfer.note" class="whitespace-pre-line text-sm wrap-anywhere" dir="auto">{{ receipt.transfer.note }}</p>
+          </dl>
           <p class="mt-2 text-sm">بعدها ابعتي صورة الإيصال على الواتساب. نبدو نجهزو طلبك أول ما نتأكدو من وصول التحويل.</p>
           <a v-if="transferLink" :href="transferLink" target="_blank" rel="noopener noreferrer" class="storefront-action btn-primary mt-3 inline-flex gap-2">
             <AppIcon name="whatsapp" :size="18" /> ابعتي الإيصال على الواتساب

@@ -33,6 +33,7 @@ namespace Orkideya.Data
         public DbSet<OrderDeliveryEvent> OrderDeliveryEvents { get; set; }
         public DbSet<AccountActivity> AccountActivities { get; set; }
         public DbSet<DeliveryPromotion> DeliveryPromotions { get; set; }
+        public DbSet<PaymentAccount> PaymentAccounts { get; set; }
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
