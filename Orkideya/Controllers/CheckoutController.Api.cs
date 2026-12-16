@@ -82,7 +82,8 @@ public partial class CheckoutController
             originalShippingFee = receipt.OriginalShippingCost is { } original ? Money(original) : null,
             total = Money(receipt.TotalAmount),
             // Account details for a transfer order, so the customer can pay and send the receipt on WhatsApp.
-            transfer = PaymentMethods.ForLabel(_payments, receipt.PaymentMethod) is { } transfer ? new { transfer.Label, transfer.Details } : null,
+            transfer = PaymentMethods.ForLabel(await PaymentAccounts(), receipt.PaymentMethod) is { } transfer
+                ? new { transfer.Label, transfer.Holder, transfer.Account, transfer.Note } : null,
             lines = receipt.Lines.Select(line => new
             {
                 productName = line.ProductName, size = line.Size, quantity = line.Quantity,
@@ -168,7 +169,7 @@ public partial class CheckoutController
             total = current is not null ? Money(model.CartTotal + current.Fee) : null,
             cartRevision = CartRevision(model.CartItems),
             // Transfer choices the owner configured; cash on delivery is always offered.
-            transferMethods = PaymentMethods.Transfers(_payments).Select(t => new { key = t.Key, label = t.Label }),
+            transferMethods = model.Transfers.Select(t => new { key = t.Key, label = t.Label }),
             promotion = promotion is null ? null : new
             {
                 title = promotion.Title, scope = promotion.Scope,
