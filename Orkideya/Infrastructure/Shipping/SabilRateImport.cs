@@ -48,7 +48,9 @@ public static class SabilRatePlanner
     public const string Currency = "lyd";
     public const string MenService = "توصيل رجالي";
     public const decimal SampleAmount = 25m; // one ordinary item; the fee does not depend on it for receiver payment
-    public const int QuoteParallelism = 10;
+    public const int QuoteParallelism = 8;
+    public const int QuoteAttempts = 4;
+    public static TimeSpan RetryDelay { get; set; } = TimeSpan.FromSeconds(1); // tests set zero
 
     /// <summary>True for office-pickup pseudo-areas (name contains استلام / إستلام; hamza forms are normalised).</summary>
     public static bool IsPickupArea(string name) =>
@@ -108,13 +110,19 @@ public static class SabilRatePlanner
                 {
                     CarrierQuoteProduct[] products = [new(SampleAmount, 1)];
                     var read = await quotes.CalculateAsync(new(key.City, key.Area, products, serviceId), token);
+                    // Sabil throttles bursts: wait and retry the same area instead of dropping it.
+                    for (var attempt = 1; read.State is CarrierReadState.RateLimited or CarrierReadState.Unavailable && attempt < QuoteAttempts; attempt++)
+                    {
+                        await Task.Delay(RetryDelay * attempt, token);
+                        read = await quotes.CalculateAsync(new(key.City, key.Area, products, serviceId), token);
+                    }
                     if (read.State == CarrierReadState.Success &&
                         SabilShippingFeePolicy.TryGetShippingFee(read.Data!.Value, products, out var fee) && fee > 0m)
                         quoted[key] = Math.Ceiling(fee!.Value * 100m) / 100m + surcharge;
                     else
                     {
                         Interlocked.Increment(ref quoteFailed);
-                        failures.Add(new(key.City, key.Area, read.State == CarrierReadState.Success ? "UnsupportedQuote" : read.State.ToString()));
+                        failures.Add(new(key.City, key.Area, read.State == CarrierReadState.Success ? "UnsupportedQuote " + Shape(read.Data!.Value) : read.State.ToString()));
                         if (read.State is CarrierReadState.Disabled or CarrierReadState.Misconfigured or CarrierReadState.Unauthorized
                             or CarrierReadState.PermissionDenied) refused = read.State;
                     }
@@ -133,6 +141,12 @@ public static class SabilRatePlanner
         return new(CarrierReadState.Success, plan);
     }
 
+    /// <summary>Short, non-sensitive shape of a quote the fee policy refused: invoice currency, item types and amounts.</summary>
+    public static string Shape(JsonElement data) => !SabilQuoteParser.TryRead(data, out var quote) ? "[unreadable]" :
+        "[" + string.Join(" / ", quote!.Invoices.Select(i => i.Currency + ": " + string.Join(", ", i.Items.Where(x => x.Type != "product")
+            .Select(x => x.Type + " " + x.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture) +
+                (x.Quantity is { } q && q != 1m ? " x" + q.ToString(System.Globalization.CultureInfo.InvariantCulture) : ""))))) + "]";
+
     /// <summary>The unique lyd «توصيل رجالي» service id from the account's service list, else null.</summary>
     public static string? MenServiceId(JsonElement data)
     {
@@ -149,7 +163,19 @@ public static class SabilRatePlanner
 
 public sealed class SabilRateImport(ICarrierReadGateway gateway, ApplicationDbContext db, ICarrierQuoteGateway quotes)
 {
-    public Task<SabilRatePlanResult> PlanAsync(decimal surcharge = 0m, CancellationToken ct = default) => SabilRatePlanner.BuildAsync(gateway, surcharge, ct, quotes);
+    // The admin previews, then approves within minutes: approval reuses the preview instead of quoting every area again
+    // (the whole request must finish inside the 60 s proxy limit). One shop, one admin page: a single slot is enough.
+    private static (decimal Surcharge, DateTime AtUtc, SabilRatePlan Plan)? lastPreview;
+    public static readonly TimeSpan PreviewLifetime = TimeSpan.FromMinutes(10);
+
+    public async Task<SabilRatePlanResult> PlanAsync(decimal surcharge = 0m, CancellationToken ct = default, bool reusePreview = false)
+    {
+        if (reusePreview && lastPreview is { } last && last.Surcharge == surcharge && DateTime.UtcNow - last.AtUtc < PreviewLifetime)
+            return new(CarrierReadState.Success, last.Plan);
+        var result = await SabilRatePlanner.BuildAsync(gateway, surcharge, ct, quotes);
+        if (result.Succeeded) lastPreview = (surcharge, DateTime.UtcNow, result.Plan!);
+        return result;
+    }
 
     /// <summary>Replaces every ShippingRates row with the plan in one transaction. An empty plan is refused.</summary>
     public async Task<bool> ApplyAsync(SabilRatePlan plan, CancellationToken ct = default)
