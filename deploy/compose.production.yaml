@@ -24,7 +24,8 @@ x-backend-env: &backend-env
   ASPNETCORE_HTTP_PORTS: "8080"
   ASPNETCORE_HTTPS_PORT: "443"
   AllowedHosts: web;localhost;127.0.0.1
-  Carriers__Sabil__QuoteEnabled: "false"
+  # Price calculation only, used by the admin rate import; checkout carrier mode stays off (Checkout:Enabled unset).
+  Carriers__Sabil__QuoteEnabled: "true"
   Carriers__Sabil__ReadEnabled: ${ORKIDEA_SABIL_READ_ENABLED:-false}
   Carriers__Sabil__ApiKey: ${ORKIDEA_SABIL_API_KEY:-}
   Carriers__Sabil__AccountId: ${ORKIDEA_SABIL_ACCOUNT_ID:-}

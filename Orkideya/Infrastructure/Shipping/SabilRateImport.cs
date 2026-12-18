@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Orkideya.Application.Shipping;
 using Orkideya.Data;
@@ -7,7 +9,7 @@ namespace Orkideya.Infrastructure.Shipping;
 
 public sealed record SabilRateRow(string City, string Area, decimal Price);
 public sealed record SabilRatePlan(IReadOnlyList<SabilRateRow> Rows, int Cities, int Areas, int Conflicts, int SkippedNoRate,
-    int SkippedPickup = 0, decimal Surcharge = 0m);
+    int SkippedPickup = 0, decimal Surcharge = 0m, int QuoteFailed = 0);
 public sealed record SabilRatePlanResult(CarrierReadState State, SabilRatePlan? Plan)
 {
     public bool Succeeded => State == CarrierReadState.Success && Plan is not null;
@@ -31,8 +33,10 @@ public static class SabilSurcharge
 }
 
 /// <summary>
-/// Builds a delivery-price plan from the Sabil account catalogue (home delivery rate per city and area).
-/// Pure planning: it only reads from the gateway. Failures carry the sanitized read state, never provider text.
+/// Builds a delivery-price plan: areas come from the Sabil account catalogue, and with a quote gateway each area's
+/// price is Sabil's own calculation from our origin (men's service). The catalogue deliveryRate alone is only the
+/// destination branch's local fee and misses the inter-city leg (Tukra showed 5 instead of 35).
+/// Failures carry the sanitized read state, never provider text.
 /// </summary>
 public static class SabilRatePlanner
 {
@@ -40,12 +44,16 @@ public static class SabilRatePlanner
     public const int MaxPages = 30;
     public const string Country = "lby";
     public const string Currency = "lyd";
+    public const string MenService = "توصيل رجالي";
+    public const decimal SampleAmount = 25m; // one ordinary item; the fee does not depend on it for receiver payment
+    public const int QuoteParallelism = 10;
 
     /// <summary>True for office-pickup pseudo-areas (name contains استلام / إستلام; hamza forms are normalised).</summary>
     public static bool IsPickupArea(string name) =>
         name.Replace('أ', 'ا').Replace('إ', 'ا').Replace('آ', 'ا').Contains("استلام", StringComparison.Ordinal);
 
-    public static async Task<SabilRatePlanResult> BuildAsync(ICarrierReadGateway gateway, decimal surcharge = 0m, CancellationToken ct = default)
+    public static async Task<SabilRatePlanResult> BuildAsync(ICarrierReadGateway gateway, decimal surcharge = 0m, CancellationToken ct = default,
+        ICarrierQuoteGateway? quotes = null)
     {
         if (!SabilSurcharge.IsValid(surcharge)) throw new ArgumentOutOfRangeException(nameof(surcharge));
         var prices = new Dictionary<(string City, string Area), (decimal Price, bool Conflict)>();
@@ -84,17 +92,59 @@ public static class SabilRatePlanner
             offset += parsed.Branches.Count;
         }
 
+        var quoteFailed = 0;
+        if (quotes is not null)
+        {
+            var services = await gateway.ListServicePackagesAsync(ct);
+            if (services.State != CarrierReadState.Success) return new(services.State, null);
+            if (MenServiceId(services.Data!.Value) is not { } serviceId) return new(CarrierReadState.InvalidResponse, null);
+            var quoted = new ConcurrentDictionary<(string City, string Area), decimal>();
+            CarrierReadState? refused = null;
+            await Parallel.ForEachAsync(prices.Keys.ToList(), new ParallelOptions { MaxDegreeOfParallelism = QuoteParallelism, CancellationToken = ct },
+                async (key, token) =>
+                {
+                    CarrierQuoteProduct[] products = [new(SampleAmount, 1)];
+                    var read = await quotes.CalculateAsync(new(key.City, key.Area, products, serviceId), token);
+                    if (read.State == CarrierReadState.Success &&
+                        SabilShippingFeePolicy.TryGetShippingFee(read.Data!.Value, products, out var fee) && fee > 0m)
+                        quoted[key] = Math.Ceiling(fee!.Value * 100m) / 100m + surcharge;
+                    else
+                    {
+                        Interlocked.Increment(ref quoteFailed);
+                        if (read.State is CarrierReadState.Disabled or CarrierReadState.Misconfigured or CarrierReadState.Unauthorized
+                            or CarrierReadState.PermissionDenied) refused = read.State;
+                    }
+                });
+            // A missing permission or switch fails every area: report it instead of an empty or partial plan.
+            if (refused is { } state && quoted.IsEmpty) return new(state, null);
+            if (quoted.IsEmpty) return new(CarrierReadState.Unavailable, null);
+            prices = quoted.ToDictionary(q => q.Key, q => (q.Value, prices[q.Key].Conflict));
+        }
+
         var rows = prices.Select(p => new SabilRateRow(p.Key.City, p.Key.Area, p.Value.Price))
             .OrderBy(r => r.City, StringComparer.Ordinal).ThenBy(r => r.Price).ThenBy(r => r.Area, StringComparer.Ordinal).ToList();
         var plan = new SabilRatePlan(rows, rows.Select(r => r.City).Distinct(StringComparer.Ordinal).Count(), rows.Count,
-            prices.Values.Count(p => p.Conflict), skipped, skippedPickup, surcharge);
+            prices.Values.Count(p => p.Conflict), skipped, skippedPickup, surcharge, quoteFailed);
         return new(CarrierReadState.Success, plan);
+    }
+
+    /// <summary>The unique lyd «توصيل رجالي» service id from the account's service list, else null.</summary>
+    public static string? MenServiceId(JsonElement data)
+    {
+        if (data.ValueKind != JsonValueKind.Object || !data.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array)
+            return null;
+        var ids = results.EnumerateArray().Where(r => r.ValueKind == JsonValueKind.Object &&
+                r.TryGetProperty("title", out var t) && t.ValueKind == JsonValueKind.String && t.GetString() == MenService &&
+                r.TryGetProperty("currency", out var c) && c.ValueKind == JsonValueKind.String && c.GetString() == Currency &&
+                r.TryGetProperty("_id", out var id) && id.ValueKind == JsonValueKind.String)
+            .Select(r => r.GetProperty("_id").GetString()!).Where(id => id.Length == 24 && id.All(char.IsAsciiHexDigit)).ToList();
+        return ids.Count == 1 ? ids[0] : null;
     }
 }
 
-public sealed class SabilRateImport(ICarrierReadGateway gateway, ApplicationDbContext db)
+public sealed class SabilRateImport(ICarrierReadGateway gateway, ApplicationDbContext db, ICarrierQuoteGateway quotes)
 {
-        public Task<SabilRatePlanResult> PlanAsync(decimal surcharge = 0m, CancellationToken ct = default) => SabilRatePlanner.BuildAsync(gateway, surcharge, ct);
+    public Task<SabilRatePlanResult> PlanAsync(decimal surcharge = 0m, CancellationToken ct = default) => SabilRatePlanner.BuildAsync(gateway, surcharge, ct, quotes);
 
     /// <summary>Replaces every ShippingRates row with the plan in one transaction. An empty plan is refused.</summary>
     public async Task<bool> ApplyAsync(SabilRatePlan plan, CancellationToken ct = default)
