@@ -8,8 +8,10 @@ using Orkideya.Models;
 namespace Orkideya.Infrastructure.Shipping;
 
 public sealed record SabilRateRow(string City, string Area, decimal Price);
+/// <summary>An area Sabil did not price: Reason is the read state, or UnsupportedQuote when the invoice shape was not accepted.</summary>
+public sealed record SabilQuoteFailure(string City, string Area, string Reason);
 public sealed record SabilRatePlan(IReadOnlyList<SabilRateRow> Rows, int Cities, int Areas, int Conflicts, int SkippedNoRate,
-    int SkippedPickup = 0, decimal Surcharge = 0m, int QuoteFailed = 0);
+    int SkippedPickup = 0, decimal Surcharge = 0m, int QuoteFailed = 0, IReadOnlyList<SabilQuoteFailure>? Failures = null);
 public sealed record SabilRatePlanResult(CarrierReadState State, SabilRatePlan? Plan)
 {
     public bool Succeeded => State == CarrierReadState.Success && Plan is not null;
@@ -93,6 +95,7 @@ public static class SabilRatePlanner
         }
 
         var quoteFailed = 0;
+        var failures = new ConcurrentBag<SabilQuoteFailure>();
         if (quotes is not null)
         {
             var services = await gateway.ListServicePackagesAsync(ct);
@@ -111,6 +114,7 @@ public static class SabilRatePlanner
                     else
                     {
                         Interlocked.Increment(ref quoteFailed);
+                        failures.Add(new(key.City, key.Area, read.State == CarrierReadState.Success ? "UnsupportedQuote" : read.State.ToString()));
                         if (read.State is CarrierReadState.Disabled or CarrierReadState.Misconfigured or CarrierReadState.Unauthorized
                             or CarrierReadState.PermissionDenied) refused = read.State;
                     }
@@ -124,7 +128,8 @@ public static class SabilRatePlanner
         var rows = prices.Select(p => new SabilRateRow(p.Key.City, p.Key.Area, p.Value.Price))
             .OrderBy(r => r.City, StringComparer.Ordinal).ThenBy(r => r.Price).ThenBy(r => r.Area, StringComparer.Ordinal).ToList();
         var plan = new SabilRatePlan(rows, rows.Select(r => r.City).Distinct(StringComparer.Ordinal).Count(), rows.Count,
-            prices.Values.Count(p => p.Conflict), skipped, skippedPickup, surcharge, quoteFailed);
+            prices.Values.Count(p => p.Conflict), skipped, skippedPickup, surcharge, quoteFailed,
+            failures.OrderBy(f => f.City, StringComparer.Ordinal).ThenBy(f => f.Area, StringComparer.Ordinal).ToList());
         return new(CarrierReadState.Success, plan);
     }
 

@@ -61,7 +61,8 @@ internal static class SabilRateImportRegression
         var real = await SabilRatePlanner.BuildAsync(new FakeGateway(CarrierReadState.Success, catalogue) { ServicesJson = Services }, 0m, default, quotes);
         check(real.Succeeded && real.Plan!.Rows.Single(r => r.Area == "توكرة").Price == 35m && real.Plan.Rows.Single(r => r.Area == "عين زارة").Price == 10m,
             "Import stores Sabil's calculated price, not the branch's local deliveryRate (Tukra 35, not 5)");
-        check(real.Plan!.QuoteFailed == 1 && real.Plan.Rows.All(r => r.Area != "المرج"), "An area without a calculated price is left out and counted");
+        check(real.Plan!.QuoteFailed == 1 && real.Plan.Rows.All(r => r.Area != "المرج") &&
+            real.Plan.Failures!.Single() == new SabilQuoteFailure("المرج", "المرج", "Unavailable"), "An area without a calculated price is left out, counted and named with its reason");
         check(quotes.Calls.Count == 3 && quotes.Calls.All(c => c.ServiceId == MenId && !c.IsPickup && c.Products.Single().Quantity == 1),
             "Every area is quoted with the men's service, home delivery, one item");
         var denied = await SabilRatePlanner.BuildAsync(new FakeGateway(CarrierReadState.Success, catalogue) { ServicesJson = Services }, 0m, default,
