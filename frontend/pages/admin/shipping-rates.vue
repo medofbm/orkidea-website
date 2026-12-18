@@ -5,7 +5,7 @@ useSeoMeta({ title: 'أسعار التوصيل' })
 type Rate = { id: number, region: string, city: string, price: string }
 type RatesPage = { readEnabled: boolean, total: number, rates: Rate[] }
 type ImportResult = {
-  applied: boolean, cities: number, areas: number, conflicts: number, skippedNoRate: number, skippedPickup: number, quoteFailed?: number, surcharge: string,
+  applied: boolean, cities: number, areas: number, conflicts: number, skippedNoRate: number, skippedPickup: number, quoteFailed?: number, failed?: { city: string, count: number, reasons: string[], areas: string[] }[], surcharge: string,
   sample: { region: string, area: string, price: string }[]
 }
 
@@ -122,6 +122,11 @@ async function apply() {
           <span v-if="preview.skippedNoRate">{{ preview.skippedNoRate }} منطقة بدون سعر توصيل (لم تُضف).</span>
         </p>
         <p v-if="preview.quoteFailed" class="mt-1 text-sm text-amber-800">{{ preview.quoteFailed }} منطقة ما رجعلهاش سعر من درب السبيل (لم تُضف).</p>
+        <ul v-if="preview.failed?.length" class="mt-2 space-y-1 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+          <li v-for="group in preview.failed" :key="group.city">
+            <b>{{ group.city }}</b> ({{ group.count }}): <bdi dir="ltr">{{ group.reasons.join(', ') }}</bdi> — {{ group.areas.join('، ') }}<span v-if="group.count > group.areas.length">…</span>
+          </li>
+        </ul>
         <p v-if="preview.skippedPickup > 0" class="mt-1 text-sm text-gray-600">تم تجاهل {{ preview.skippedPickup }} نقطة استلام من المكتب</p>
         <ul class="mt-3 grid gap-1 text-sm sm:grid-cols-2">
           <li v-for="row in preview.sample" :key="row.region + row.area" class="flex justify-between gap-3 border-b border-gray-100 py-1">
