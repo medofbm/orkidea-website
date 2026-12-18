@@ -58,8 +58,8 @@ public sealed class AdminShippingRatesController(ApplicationDbContext db, SabilR
         {
             applied,
             cities = plan.Cities, areas = plan.Areas, conflicts = plan.Conflicts, skippedNoRate = plan.SkippedNoRate,
-            skippedPickup = plan.SkippedPickup, surcharge = Money(plan.Surcharge),
-            sample = plan.Rows.Take(10).Select(r => new { region = r.City, area = r.Area, price = Money(r.Price) })
+            skippedPickup = plan.SkippedPickup, quoteFailed = plan.QuoteFailed, surcharge = Money(plan.Surcharge),
+            sample = plan.Rows.GroupBy(r => r.City).Select(g => g.First()).Take(12).Select(r => new { region = r.City, area = r.Area, price = Money(r.Price) })
         });
     }
 

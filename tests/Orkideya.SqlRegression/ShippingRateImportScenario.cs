@@ -12,7 +12,7 @@ internal static class ShippingRateImportScenario
             new("طرابلس", "عين زارة", 15m), new("طرابلس", "الباعيش", 25m), new("بنغازي", "الكيش", 40m)
         }, 2, 3, 0, 0);
         await using (var db = open())
-            check(await new SabilRateImport(null!, db).ApplyAsync(first), "Sabil rate import applies under the retrying execution strategy");
+            check(await new SabilRateImport(null!, db, null!).ApplyAsync(first), "Sabil rate import applies under the retrying execution strategy");
         await using (var db = open())
         {
             var rows = await db.ShippingRates.AsNoTracking().OrderBy(r => r.Price).ToListAsync();
@@ -22,8 +22,8 @@ internal static class ShippingRateImportScenario
         var second = new SabilRatePlan(new List<SabilRateRow> { new("مصراتة", "مصراتة", 30m) }, 1, 1, 0, 0);
         await using (var db = open())
         {
-            check(await new SabilRateImport(null!, db).ApplyAsync(second), "Sabil rate re-import applies");
-            check(!await new SabilRateImport(null!, db).ApplyAsync(new SabilRatePlan(new List<SabilRateRow>(), 0, 0, 0, 0)),
+            check(await new SabilRateImport(null!, db, null!).ApplyAsync(second), "Sabil rate re-import applies");
+            check(!await new SabilRateImport(null!, db, null!).ApplyAsync(new SabilRatePlan(new List<SabilRateRow>(), 0, 0, 0, 0)),
                 "Sabil rate import refuses an empty plan");
         }
         await using (var db = open())

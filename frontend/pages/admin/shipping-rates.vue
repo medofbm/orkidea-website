@@ -5,7 +5,7 @@ useSeoMeta({ title: 'أسعار التوصيل' })
 type Rate = { id: number, region: string, city: string, price: string }
 type RatesPage = { readEnabled: boolean, total: number, rates: Rate[] }
 type ImportResult = {
-  applied: boolean, cities: number, areas: number, conflicts: number, skippedNoRate: number, skippedPickup: number, surcharge: string,
+  applied: boolean, cities: number, areas: number, conflicts: number, skippedNoRate: number, skippedPickup: number, quoteFailed?: number, surcharge: string,
   sample: { region: string, area: string, price: string }[]
 }
 
@@ -96,7 +96,7 @@ async function apply() {
     <section class="card p-4 sm:p-5">
       <h2 class="text-lg font-bold">أسعار درب السبيل</h2>
       <p class="mt-1 text-sm text-gray-600">
-        الأسعار تُقرأ من حساب المتجر في درب السبيل (التوصيل لباب البيت حسب المدينة والمنطقة) وتظهر للزبونة في صفحة المنتج وعند إتمام الطلب.
+        الأسعار يحسبها درب السبيل من مكانك لكل مدينة ومنطقة (التوصيل لباب البيت، خدمة رجالي) وتظهر للزبونة في صفحة المنتج وعند إتمام الطلب.
         أعيدي الاستيراد كل ما تغيّر درب السبيل أسعارها.
       </p>
       <p v-if="data && !data.readEnabled" class="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
@@ -121,6 +121,7 @@ async function apply() {
           <span v-if="preview.conflicts">{{ preview.conflicts }} منطقة بسعرين مختلفين (اعتمدنا الأعلى). </span>
           <span v-if="preview.skippedNoRate">{{ preview.skippedNoRate }} منطقة بدون سعر توصيل (لم تُضف).</span>
         </p>
+        <p v-if="preview.quoteFailed" class="mt-1 text-sm text-amber-800">{{ preview.quoteFailed }} منطقة ما رجعلهاش سعر من درب السبيل (لم تُضف).</p>
         <p v-if="preview.skippedPickup > 0" class="mt-1 text-sm text-gray-600">تم تجاهل {{ preview.skippedPickup }} نقطة استلام من المكتب</p>
         <ul class="mt-3 grid gap-1 text-sm sm:grid-cols-2">
           <li v-for="row in preview.sample" :key="row.region + row.area" class="flex justify-between gap-3 border-b border-gray-100 py-1">

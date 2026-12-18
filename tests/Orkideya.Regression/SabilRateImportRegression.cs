@@ -4,8 +4,30 @@ using Orkideya.Infrastructure.Shipping;
 
 internal static class SabilRateImportRegression
 {
+    private sealed class FakeQuotes(Func<CarrierQuoteRequest, CarrierReadResult> reply) : ICarrierQuoteGateway
+    {
+        public List<CarrierQuoteRequest> Calls { get; } = [];
+        public Task<CarrierReadResult> CalculateAsync(CarrierQuoteRequest request, CancellationToken cancellationToken = default)
+        {
+            lock (Calls) Calls.Add(request);
+            return Task.FromResult(reply(request));
+        }
+    }
+
+    private static CarrierReadResult Quote(decimal shipping)
+    {
+        using var doc = JsonDocument.Parse("{\"invoices\":[{\"currency\":\"lyd\",\"items\":[{\"type\":\"product\",\"amount\":25,\"quantity\":1}," +
+            "{\"type\":\"shipping\",\"amount\":" + shipping.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"quantity\":1}]}]}");
+        return new(CarrierReadState.Success, doc.RootElement.Clone());
+    }
+
+    private const string MenId = "0123456789abcdef01234567";
+    private const string Services = "{\"results\":[{\"_id\":\"" + MenId + "\",\"title\":\"توصيل رجالي\",\"currency\":\"lyd\"}," +
+        "{\"_id\":\"fedcba9876543210fedcba98\",\"title\":\"توصيل نسائي\",\"currency\":\"lyd\"}]}";
+
     private sealed class FakeGateway(CarrierReadState state, params string[] pages) : ICarrierReadGateway
     {
+        public string? ServicesJson { get; init; }
         public string Provider => "fake";
         public List<(int Offset, int Limit)> Calls { get; } = [];
         public Task<CarrierReadResult> ListBranchesAsync(int offset = 0, int limit = 100, CancellationToken cancellationToken = default)
@@ -16,7 +38,12 @@ internal static class SabilRateImportRegression
             using var doc = JsonDocument.Parse(index < pages.Length ? pages[index] : "{\"results\":[]}");
             return Task.FromResult(new CarrierReadResult(CarrierReadState.Success, doc.RootElement.Clone()));
         }
-        public Task<CarrierReadResult> ListServicePackagesAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<CarrierReadResult> ListServicePackagesAsync(CancellationToken cancellationToken = default)
+        {
+            if (ServicesJson is null) throw new NotSupportedException();
+            using var doc = JsonDocument.Parse(ServicesJson);
+            return Task.FromResult(new CarrierReadResult(CarrierReadState.Success, doc.RootElement.Clone()));
+        }
         public Task<CarrierReadResult> GetShipmentAsync(string reference, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<CarrierReadResult> GetTimelineAsync(string reference, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
@@ -28,6 +55,21 @@ internal static class SabilRateImportRegression
 
     public static async Task Run(Action<bool, string> check)
     {
+        // Real prices: the catalogue lists the areas, Sabil's calculation (men's service, from our origin) gives each price.
+        var catalogue = Page(Branch("m", "المرج", Area("توكرة", "5") + "," + Area("المرج", "5")), Branch("t", "طرابلس", Area("عين زارة", "10")));
+        var quotes = new FakeQuotes(r => r.Area switch { "توكرة" => Quote(35m), "عين زارة" => Quote(10m), _ => new(CarrierReadState.Unavailable) });
+        var real = await SabilRatePlanner.BuildAsync(new FakeGateway(CarrierReadState.Success, catalogue) { ServicesJson = Services }, 0m, default, quotes);
+        check(real.Succeeded && real.Plan!.Rows.Single(r => r.Area == "توكرة").Price == 35m && real.Plan.Rows.Single(r => r.Area == "عين زارة").Price == 10m,
+            "Import stores Sabil's calculated price, not the branch's local deliveryRate (Tukra 35, not 5)");
+        check(real.Plan!.QuoteFailed == 1 && real.Plan.Rows.All(r => r.Area != "المرج"), "An area without a calculated price is left out and counted");
+        check(quotes.Calls.Count == 3 && quotes.Calls.All(c => c.ServiceId == MenId && !c.IsPickup && c.Products.Single().Quantity == 1),
+            "Every area is quoted with the men's service, home delivery, one item");
+        var denied = await SabilRatePlanner.BuildAsync(new FakeGateway(CarrierReadState.Success, catalogue) { ServicesJson = Services }, 0m, default,
+            new FakeQuotes(_ => new(CarrierReadState.PermissionDenied)));
+        check(!denied.Succeeded && denied.State == CarrierReadState.PermissionDenied && denied.Plan is null, "A key without calculate permission yields no plan");
+        var noMen = await SabilRatePlanner.BuildAsync(new FakeGateway(CarrierReadState.Success, catalogue) { ServicesJson = "{\"results\":[]}" }, 0m, default, quotes);
+        check(!noMen.Succeeded && noMen.State == CarrierReadState.InvalidResponse, "Missing men's service refuses the import");
+
         // Two pages: a full first page (100 branches) forces a second request at offset 100.
         var first = Page(Enumerable.Range(0, 100).Select(i => Branch("b" + i, "City" + (i % 3), Area("Area" + i, "10"))).ToArray());
         var second = Page(Branch("last", "City9", Area("Zed", "5.5") + "," + Area("NoRate", null)));
