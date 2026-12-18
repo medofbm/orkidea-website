@@ -55,6 +55,14 @@ internal static class SabilRateImportRegression
 
     public static async Task Run(Action<bool, string> check)
     {
+        SabilRatePlanner.RetryDelay = TimeSpan.Zero;
+        var throttled = 0;
+        var retry = await SabilRatePlanner.BuildAsync(new FakeGateway(CarrierReadState.Success, Page(Branch("t", "طرابلس", Area("عين زارة", "10")))) { ServicesJson = Services },
+            0m, default, new FakeQuotes(_ => Interlocked.Increment(ref throttled) < 3 ? new(CarrierReadState.RateLimited) : Quote(15m)));
+        check(retry.Succeeded && retry.Plan!.Rows.Single().Price == 15m && retry.Plan.QuoteFailed == 0, "A throttled area is retried until Sabil prices it");
+        var odd = await SabilRatePlanner.BuildAsync(new FakeGateway(CarrierReadState.Success, Page(Branch("t", "غريان", Area("الرابطة", "10")))) { ServicesJson = Services },
+            0m, default, new FakeQuotes(_ => Quote(0m)));
+        check(odd.Plan?.Failures?.Single().Reason == "UnsupportedQuote [lyd: shipping 0]", "A refused quote is reported with its item shape");
         // Real prices: the catalogue lists the areas, Sabil's calculation (men's service, from our origin) gives each price.
         var catalogue = Page(Branch("m", "المرج", Area("توكرة", "5") + "," + Area("المرج", "5")), Branch("t", "طرابلس", Area("عين زارة", "10")));
         var quotes = new FakeQuotes(r => r.Area switch { "توكرة" => Quote(35m), "عين زارة" => Quote(10m), _ => new(CarrierReadState.Unavailable) });

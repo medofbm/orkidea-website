@@ -38,7 +38,7 @@ public sealed class AdminShippingRatesController(ApplicationDbContext db, SabilR
     {
         if (!SabilSurcharge.TryParse(surcharge, out var extra))
             return BadRequest(new { error = "قيمة الإضافة غير صحيحة" });
-        var result = await import.PlanAsync(extra, ct);
+        var result = await import.PlanAsync(extra, ct, reusePreview: !dryRun);
         if (result.State == CarrierReadState.Disabled)
             return Conflict(new { error = "ربط درب السبيل غير مفعّل على الخادم" });
         if (!result.Succeeded)
@@ -61,7 +61,7 @@ public sealed class AdminShippingRatesController(ApplicationDbContext db, SabilR
             skippedPickup = plan.SkippedPickup, quoteFailed = plan.QuoteFailed,
             failed = (plan.Failures ?? []).GroupBy(f => f.City).Select(g => new
             {
-                city = g.Key, count = g.Count(), reasons = g.GroupBy(f => f.Reason).Select(r => r.Key + " ×" + r.Count()),
+                city = g.Key, count = g.Count(), reasons = g.GroupBy(f => f.Reason).Select(r => r.Key + " ×" + r.Count()).Take(4),
                 areas = g.Select(f => f.Area).Take(6)
             }), surcharge = Money(plan.Surcharge),
             sample = plan.Rows.GroupBy(r => r.City).Select(g => g.First()).Take(12).Select(r => new { region = r.City, area = r.Area, price = Money(r.Price) })
