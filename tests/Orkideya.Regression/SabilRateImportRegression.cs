@@ -63,6 +63,12 @@ internal static class SabilRateImportRegression
         var odd = await SabilRatePlanner.BuildAsync(new FakeGateway(CarrierReadState.Success, Page(Branch("t", "غريان", Area("الرابطة", "10") + "," + Area("غريان", "10")))) { ServicesJson = Services },
             0m, default, new FakeQuotes(r => Quote(r.Area == "غريان" ? 20m : 0m)));
         check(odd.Plan?.Failures?.Single().Reason == "UnsupportedQuote [lyd: shipping 0]", "A refused quote is reported with its item shape");
+        using (var split = JsonDocument.Parse("{\"invoices\":[{\"currency\":\"lyd\",\"items\":[{\"type\":\"product\",\"amount\":25,\"quantity\":1},{\"type\":\"shipping\",\"amount\":30},{\"type\":\"shipping\",\"amount\":5}]}]}"))
+            check(SabilRatePlanner.HomeShippingTotal(split.RootElement) == 35m, "Split shipping lines (30 + 5) are summed into one delivery price");
+        using (var discount = JsonDocument.Parse("{\"invoices\":[{\"currency\":\"lyd\",\"items\":[{\"type\":\"product\",\"amount\":25,\"quantity\":1},{\"type\":\"shipping\",\"amount\":25},{\"type\":\"shipping\",\"amount\":-5}]}]}"))
+            check(SabilRatePlanner.HomeShippingTotal(discount.RootElement) == 20m, "A negative shipping line is netted (25 - 5)");
+        using (var charged = JsonDocument.Parse("{\"invoices\":[{\"currency\":\"lyd\",\"items\":[{\"type\":\"product\",\"amount\":25,\"quantity\":1},{\"type\":\"shipping\",\"amount\":15},{\"type\":\"charge\",\"amount\":10}]}]}"))
+            check(SabilRatePlanner.HomeShippingTotal(charged.RootElement) is null, "A quote with an extra charge (women's service shape) is refused");
         // Real prices: the catalogue lists the areas, Sabil's calculation (men's service, from our origin) gives each price.
         var catalogue = Page(Branch("m", "المرج", Area("توكرة", "5") + "," + Area("المرج", "5")), Branch("t", "طرابلس", Area("عين زارة", "10")));
         var quotes = new FakeQuotes(r => r.Area switch { "توكرة" => Quote(35m), "عين زارة" => Quote(10m), _ => new(CarrierReadState.Unavailable) });
