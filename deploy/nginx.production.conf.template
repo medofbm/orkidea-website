@@ -30,6 +30,13 @@ server {
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
     add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    # Nginx owns these headers; drop Nuxt's copies so each is sent once.
+    proxy_hide_header X-Content-Type-Options;
+    proxy_hide_header X-Frame-Options;
+    proxy_hide_header Referrer-Policy;
+    proxy_hide_header Permissions-Policy;
+    proxy_hide_header Strict-Transport-Security;
+    proxy_hide_header X-Powered-By;
     # The Nuxt app sets the enforced Content-Security-Policy itself (frontend/server/middleware/security-headers.ts).
     location /health/ { return 404; }
     location /api/ {
