@@ -117,8 +117,8 @@ public static class SabilRatePlanner
                         read = await quotes.CalculateAsync(new(key.City, key.Area, products, serviceId), token);
                     }
                     if (read.State == CarrierReadState.Success &&
-                        SabilShippingFeePolicy.TryGetShippingFee(read.Data!.Value, products, out var fee) && fee > 0m)
-                        quoted[key] = Math.Ceiling(fee!.Value * 100m) / 100m + surcharge;
+                        HomeShippingTotal(read.Data!.Value) is { } fee && fee > 0m)
+                        quoted[key] = Math.Ceiling(fee * 100m) / 100m + surcharge;
                     else
                     {
                         Interlocked.Increment(ref quoteFailed);
@@ -139,6 +139,23 @@ public static class SabilRatePlanner
             prices.Values.Count(p => p.Conflict), skipped, skippedPickup, surcharge, quoteFailed,
             failures.OrderBy(f => f.City, StringComparer.Ordinal).ThenBy(f => f.Area, StringComparer.Ordinal).ToList());
         return new(CarrierReadState.Success, plan);
+    }
+
+    /// <summary>
+    /// Home-delivery fee of a men's-service quote: the sum of its shipping lines. Sabil splits some areas into a base line
+    /// plus an area line (30 + 5, or 25 − 5); the sum matches neighbouring single-line areas (Benghazi 35).
+    /// Refuses anything else: not one lyd invoice, a charge or other item type, or a line quantity other than 1.
+    /// </summary>
+    public static decimal? HomeShippingTotal(JsonElement data)
+    {
+        if (!SabilQuoteParser.TryRead(data, out var quote) || quote!.Invoices.Count != 1 || quote.Invoices[0].Currency != Currency) return null;
+        var items = quote.Invoices[0].Items;
+        if (items.Any(i => i.Type is not ("product" or "shipping")) ||
+            items.Count(i => i.Type == "product") != 1 || items.Single(i => i.Type == "product") is not { Amount: SampleAmount, Quantity: 1m }) return null;
+        var shipping = items.Where(i => i.Type == "shipping").ToList();
+        if (shipping.Count is < 1 or > 3 || shipping.Any(i => i.Quantity is not (null or 1m) || decimal.Round(i.Amount, 2) != i.Amount)) return null;
+        var total = shipping.Sum(i => i.Amount);
+        return total is > 0m and <= 1000m ? total : null;
     }
 
     /// <summary>Short, non-sensitive shape of a quote the fee policy refused: invoice currency, item types and amounts.</summary>
