@@ -23,7 +23,7 @@ public sealed class AdminInventoryController(ApplicationDbContext db, StockServi
         search = search?.Trim() ?? "";
         if (search.Length > 100 || page < 1) return BadRequest(new { message = "البحث أو رقم الصفحة غير صالح." });
 
-        var products = db.Products.AsNoTracking();
+        var products = db.Products.AsNoTracking().Where(product => !product.IsArchived); // archived products are hidden from stock work
         if (search.Length > 0) products = products.Where(product => product.Name.Contains(search));
         var total = await products.CountAsync(ct);
         const int pageSize = 25;
